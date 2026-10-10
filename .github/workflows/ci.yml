@@ -20,12 +20,12 @@ env:
   #
 
   # This is the MSRV used by all repository infrastructure.
-  REPO_MSRV: "1.98.1"
+  REPO_MSRV: "1.99.0"
   # This is the MSRV used by `wgpu` itself.
-  WGPU_MSRV: "1.98.1"
+  WGPU_MSRV: "1.99.0"
   # This is the MSRV used by the `wgpu-core`, `wgpu-hal`, `wgpu-sync`, and `wgpu-types` crates,
   # to ensure that they can be used with firefox.
-  CORE_MSRV: "1.98.1"
+  CORE_MSRV: "1.99.0"
 
   #
   # Build and test configuration
