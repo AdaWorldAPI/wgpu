@@ -1886,9 +1886,18 @@ async fn run_gpu_generated_multi_draw_test(ctx: TestingContext, indexed: bool) {
     );
 
     let data = slice.get_mapped_range().unwrap();
-    let first_bad_pixel = data.chunks_exact(4).position(|rgba| rgba != [u8::MAX; 4]);
+    let first_bad_pixel = data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .position(|rgba| *rgba != [u8::MAX; 4]);
     if let Some(first_bad_pixel) = first_bad_pixel {
-        let non_zero_pixels = data.chunks_exact(4).filter(|rgba| *rgba != [0; 4]).count();
+        let non_zero_pixels = data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|rgba| **rgba != [0; 4])
+            .count();
         eprintln!(
             "first_bad_pixel={first_bad_pixel} rgba={:?} non_zero_pixels={non_zero_pixels}",
             &data[first_bad_pixel * 4..first_bad_pixel * 4 + 4]
