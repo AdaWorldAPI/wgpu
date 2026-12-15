@@ -769,25 +769,22 @@ impl<'source, 'temp, 'out> ExpressionContext<'source, 'temp, 'out> {
     /// [`Typifier`]: Typifier
     fn grow_types(&mut self, handle: Handle<ir::Expression>) -> Result<'source, &mut Self> {
         let empty_arena = Arena::new();
-        let resolve_ctx;
-        let typifier;
-        let expressions;
-        match self.expr_type {
+        let (resolve_ctx, typifier, expressions) = match self.expr_type {
             ExpressionContextType::Runtime(ref mut ctx)
-            | ExpressionContextType::Constant(Some(ref mut ctx)) => {
-                resolve_ctx = proc::ResolveContext::with_locals(
+            | ExpressionContextType::Constant(Some(ref mut ctx)) => (
+                proc::ResolveContext::with_locals(
                     self.module,
                     &ctx.function.local_variables,
                     &ctx.function.arguments,
-                );
-                typifier = &mut *ctx.typifier;
-                expressions = &ctx.function.expressions;
-            }
-            ExpressionContextType::Constant(None) | ExpressionContextType::Override => {
-                resolve_ctx = proc::ResolveContext::with_locals(self.module, &empty_arena, &[]);
-                typifier = self.const_typifier;
-                expressions = &self.module.global_expressions;
-            }
+                ),
+                &mut *ctx.typifier,
+                &ctx.function.expressions,
+            ),
+            ExpressionContextType::Constant(None) | ExpressionContextType::Override => (
+                proc::ResolveContext::with_locals(self.module, &empty_arena, &[]),
+                &mut *self.const_typifier,
+                &self.module.global_expressions,
+            ),
         };
         typifier
             .grow(handle, expressions, &resolve_ctx)
@@ -1530,9 +1527,7 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
         abstract_rule: AbstractRule,
         ectx: &mut ExpressionContext<'source, '_, '_>,
     ) -> Result<'source, (Handle<ir::Type>, Option<Handle<ir::Expression>>)> {
-        let ty;
-        let initializer;
-        match (init, explicit_ty) {
+        let (ty, initializer) = match (init, explicit_ty) {
             (Some(init), Some(explicit_ty)) => {
                 let init = self.expression_for_abstract(init, ectx)?;
                 let ty_res = proc::TypeResolution::Handle(explicit_ty);
@@ -1555,23 +1550,18 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
                         _ => error,
                     })?;
 
-                ty = explicit_ty;
-                initializer = Some(init);
+                (explicit_ty, Some(init))
             }
             (Some(init), None) => {
                 let mut init = self.expression_for_abstract(init, ectx)?;
                 if let AbstractRule::Concretize = abstract_rule {
                     init = ectx.concretize(init)?;
                 }
-                ty = ectx.register_type(init)?;
-                initializer = Some(init);
+                (ectx.register_type(init)?, Some(init))
             }
-            (None, Some(explicit_ty)) => {
-                ty = explicit_ty;
-                initializer = None;
-            }
+            (None, Some(explicit_ty)) => (explicit_ty, None),
             (None, None) => return Err(Box::new(Error::DeclMissingTypeAndInit(name.span))),
-        }
+        };
         Ok((ty, initializer))
     }
 
@@ -4668,46 +4658,33 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
             .then(|| self.expression(args.next()?, ctx))
             .transpose()?;
 
-        let level;
-        let depth_ref;
-        match fun {
-            Texture::Gather => {
-                level = ir::SampleLevel::Zero;
-                depth_ref = None;
-            }
+        let (level, depth_ref) = match fun {
+            Texture::Gather => (ir::SampleLevel::Zero, None),
             Texture::GatherCompare => {
                 let reference =
                     self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
-                level = ir::SampleLevel::Zero;
-                depth_ref = Some(reference);
+                (ir::SampleLevel::Zero, Some(reference))
             }
 
-            Texture::Sample => {
-                level = ir::SampleLevel::Auto;
-                depth_ref = None;
-            }
+            Texture::Sample => (ir::SampleLevel::Auto, None),
             Texture::SampleBias => {
                 let bias = self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
-                level = ir::SampleLevel::Bias(bias);
-                depth_ref = None;
+                (ir::SampleLevel::Bias(bias), None)
             }
             Texture::SampleCompare => {
                 let reference =
                     self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
-                level = ir::SampleLevel::Auto;
-                depth_ref = Some(reference);
+                (ir::SampleLevel::Auto, Some(reference))
             }
             Texture::SampleCompareLevel => {
                 let reference =
                     self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
-                level = ir::SampleLevel::Zero;
-                depth_ref = Some(reference);
+                (ir::SampleLevel::Zero, Some(reference))
             }
             Texture::SampleGrad => {
                 let x = self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
                 let y = self.expression_with_leaf_scalar(args.next()?, ir::Scalar::F32, ctx)?;
-                level = ir::SampleLevel::Gradient { x, y };
-                depth_ref = None;
+                (ir::SampleLevel::Gradient { x, y }, None)
             }
             Texture::SampleLevel => {
                 let exact = match class {
@@ -4728,13 +4705,9 @@ impl<'source, 'temp> Lowerer<'source, 'temp> {
                         self.expression(args.next()?, ctx)?
                     }
                 };
-                level = ir::SampleLevel::Exact(exact);
-                depth_ref = None;
+                (ir::SampleLevel::Exact(exact), None)
             }
-            Texture::SampleBaseClampToEdge => {
-                level = crate::SampleLevel::Zero;
-                depth_ref = None;
-            }
+            Texture::SampleBaseClampToEdge => (crate::SampleLevel::Zero, None),
         };
 
         let offset = args

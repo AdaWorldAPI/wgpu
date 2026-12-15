@@ -16,7 +16,7 @@ env:
   #
 
   # This is the MSRV used by all repository infrastructure.
-  REPO_MSRV: "1.97.1"
+  REPO_MSRV: "1.100.1"
 
   #
   # Environment variables
